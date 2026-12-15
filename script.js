@@ -512,8 +512,13 @@
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       state.storageOk = true;
-      if (!raw) return { items: [], dropped: 0 };
-      return Core.sanitizeSaved(JSON.parse(raw));
+      if (raw === null) return { items: [], dropped: 0 };
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list)) {
+        state.storageOk = false;
+        return { items: [], dropped: 0 };
+      }
+      return Core.sanitizeSaved(list);
     } catch {
       state.storageOk = false;
       return { items: [], dropped: 0 };
@@ -570,7 +575,11 @@
       del.textContent = '✕';
       del.setAttribute('aria-label', t('saved.delete', { name: item.name }));
       del.addEventListener('click', () => {
-        const rest = loadSaved().items.filter(x => x.name !== item.name);
+        const { items: latest } = loadSaved();
+        if (!state.storageOk) { showToast(t('saved.unavailable'), 'danger'); return; }
+        // 別タブで同じ名前の内容が変わった場合も、今見ているものだけを削除する。
+        const rest = latest.filter(x => x.name !== item.name || x.pattern !== item.pattern);
+        if (rest.length === latest.length) { renderSaved(); return; }
         if (writeSaved(rest)) showToast(t('toast.deleted', { name: item.name }), 'danger');
         renderSaved();
       });

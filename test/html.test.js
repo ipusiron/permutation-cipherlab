@@ -79,3 +79,25 @@ test('ボタンは type="button"', () => {
   assert.ok(buttons.length >= 20);
   for (const b of buttons) assert.match(b, /type="button"/, b);
 });
+
+test('保存欄が空配列と読込失敗・不正な値を区別する', () => {
+  const vm = require('node:vm');
+  const block = script.slice(script.indexOf('function loadSaved()'), script.indexOf('function writeSaved('));
+  const env = { state: {}, STORAGE_KEY: 'dummy', window: { localStorage: {} }, Core: { sanitizeSaved: items => ({ items }) } };
+  vm.runInNewContext(block, env);
+  for (const raw of [null, '[]', '', '{}', 'null', '{"incomplete"']) {
+    env.window.localStorage.getItem = () => raw;
+    env.loadSaved();
+    assert.equal(env.state.storageOk, raw === null || raw === '[]');
+  }
+  env.window.localStorage.getItem = () => { throw new Error(); };
+  env.loadSaved();
+  assert.equal(env.state.storageOk, false);
+});
+
+test('削除前の読み込みに失敗したら書き込まず、別タブで更新された同名の保存も保護する', () => {
+  const action = script.slice(script.indexOf("del.addEventListener('click'"), script.indexOf('chip.append(load, del)'));
+  assert.match(action, /loadSaved\(\);\s*if \(!state\.storageOk\).*return;/);
+  assert.match(action, /x\.name !== item\.name \|\| x\.pattern !== item\.pattern/);
+  assert.match(action, /if \(rest\.length === latest\.length\).*return;/);
+});
